@@ -6,12 +6,12 @@ Oct 16, 2026 · @Miroslav
 
 A minimal message board where visitors post a name and a message and see all posts, built as three containers started with one `docker compose up`. The assignment grades the containerization, so the app stays deliberately small; its only job is to prove that the frontend, backend and database are wired together correctly.
 
-**Development environment.** Development happens in VS Code with the Dev Containers extension. Opening the repo in the dev container starts the same Compose stack and attaches VS Code to the `backend` container, so Python tooling runs against the real Postgres. The dev container is a convenience layer only: `docker compose up --build` from a plain terminal must keep working without VS Code.
+**Development environment.** Development happens in VS Code with the Dev Containers extension. Opening the repo in the dev container starts the same Compose stack and attaches VS Code to the `backend` container, so Python tooling runs against the real Postgres. In the dev container the backend runs the Flask development server automatically, with auto-reload, so the page at `http://localhost:8080` works as soon as the container is up. The dev container is a convenience layer only: `docker compose up --build` from a plain terminal must keep working without VS Code.
 
 **Goals**
 
 - Three services, each in its own container: frontend (Nginx), backend (Flask), database (PostgreSQL).
-- The whole stack starts with `docker compose up --build` and needs no manual setup steps.
+- The whole stack starts with `docker compose up --build`, or by opening the repo in the dev container, and needs no manual setup steps (no `.env` file required).
 - The page on `http://localhost:8080` shows messages read from the database through the backend.
 - Posted messages survive `docker compose down` and `up` again, via a named volume.
 
@@ -38,9 +38,9 @@ A request flows browser → `frontend` (static files, or `/api/` proxied) → `b
 
 **Frontend.** One static `index.html` with a form (name, message) and a list. `app.js` calls `GET /api/messages` on load and `POST /api/messages` on submit, using relative URLs. `nginx.conf` serves the static files and has `location /api/ { proxy_pass http://backend:5000; }`, so the browser only ever talks to one origin and CORS never comes up.
 
-**Backend.** A single `app.py` with Flask and `psycopg[binary]`, run by `gunicorn` (`gunicorn -b 0.0.0.0:5000 app:app`). It reads its connection string from the `DATABASE_URL` environment variable. Opening a new connection per request is fine at this scale; no ORM.
+**Backend.** A single `app.py` with Flask and `psycopg[binary]`, run by `gunicorn` (`gunicorn -b 0.0.0.0:5000 app:app`). It reads its connection string from the `DATABASE_URL` environment variable. Opening a new connection per request is fine at this scale; no ORM. The image also includes `curl`, so the API can be checked from inside the container (`curl localhost:5000/api/health`).
 
-**Database.** Official Postgres image configured by `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`. `db/init.sql` is mounted into `/docker-entrypoint-initdb.d/` and creates the table on the first start of an empty volume. Data lives in the named volume `db-data`.
+**Database.** Official Postgres image configured by `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`. The compose file gives each a default (`board`, `board-password`, `messageboard`), and an optional `.env` file overrides them. `db/init.sql` is mounted into `/docker-entrypoint-initdb.d/` and creates the table on the first start of an empty volume. Data lives in the named volume `db-data`.
 
 ## Data model and API
 
@@ -61,11 +61,11 @@ The seed row means the page shows something on the very first start, which prove
 
 | Method | Path (backend) | Request body | Response |
 | --- | --- | --- | --- |
-| `GET` | `/api/health` | none | `200 {"status":"ok","db":"ok"}` after a `SELECT 1`; `503` if the DB is unreachable |
+| `GET` | `/api/health` | none | `200 {"status":"ok","db":"ok"}` after a `SELECT 1`; `503 {"status":"error","db":"unreachable"}` if the DB is unreachable |
 | `GET` | `/api/messages` | none | `200` JSON array, newest first: `[{"id","author","body","created_at"}]` |
-| `POST` | `/api/messages` | `{"author":"…","body":"…"}` | `201` with the created message; `400` if either field is empty or too long |
+| `POST` | `/api/messages` | `{"author":"…","body":"…"}` | `201` with the created message; `400 {"error":"…"}` if the body isn't JSON, or either field is empty (after trimming) or too long |
 
-Nginx forwards `/api/…` unchanged, so Flask routes include the `/api` prefix.
+`created_at` is an ISO 8601 timestamp. Nginx forwards `/api/…` unchanged, so Flask routes include the `/api` prefix.
 
 ## Project structure and Compose
 
@@ -75,7 +75,8 @@ DCE-message-board/
 │   ├── devcontainer.json       # VS Code Dev Containers config
 │   └── docker-compose.dev.yml  # dev-only overrides for backend
 ├── docker-compose.yml
-├── .env.example          # copied to .env; .env is git-ignored
+├── .env.example          # optional overrides; copy to .env (git-ignored)
+├── .gitignore
 ├── README.md             # how to run and verify
 ├── frontend/
 │   ├── Dockerfile        # FROM nginx:alpine, copies html + conf
@@ -95,15 +96,17 @@ DCE-message-board/
 
 - `db` has a healthcheck (`pg_isready -U $POSTGRES_USER`); `backend` uses `depends_on: db: condition: service_healthy` so it never starts against a database that isn't ready.
 - `frontend` depends on `backend`. Only `frontend` publishes a port (`8080:80`); `backend` and `db` are reachable only on the Compose network, by service name.
-- Credentials come from `.env` (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`); the backend's `DATABASE_URL` is built from them in the compose file, with host `db`.
+- Credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`) use `${VAR:-default}` in the compose file, so the stack runs without a `.env` file; a `.env` file overrides the defaults. The backend's `DATABASE_URL` is built from the same values (same defaults) in the compose file, with host `db`. Changing credentials after the first start needs `docker compose down -v`, because Postgres only applies them to an empty volume.
 - Named volume `db-data` mounted at `/var/lib/postgresql/data`.
 - `restart: unless-stopped` on all three services.
-- Backend Dockerfile copies `requirements.txt` and installs it before copying the code, so code changes reuse the cached dependency layer.
+- Backend Dockerfile installs `curl`, then copies `requirements.txt` and installs it before copying the code, so code changes reuse the cached layers.
+- The docker configuration files carry comments explaining each setting.
 
 **Dev container requirements**
 
-- `devcontainer.json` sets `dockerComposeFile` to `["../docker-compose.yml", "docker-compose.dev.yml"]`, `service: "backend"`, `runServices` to all three services, and `workspaceFolder: "/workspace"`.
-- `docker-compose.dev.yml` only overrides `backend`: bind-mounts the repo at `/workspace` and runs `sleep infinity`, so the developer starts Flask by hand (`flask --app backend/app.py run --host 0.0.0.0 --port 5000 --debug`) and gets auto-reload.
+- `devcontainer.json` sets `dockerComposeFile` to `["../docker-compose.yml", "docker-compose.dev.yml"]`, `service: "backend"`, `runServices` to all three services, `workspaceFolder: "/workspace"`, and `shutdownAction: "stopCompose"`.
+- `docker-compose.dev.yml` only overrides `backend`: it bind-mounts the repo at `/workspace`, sets `working_dir: /workspace`, and replaces gunicorn with the Flask development server (`flask --app backend/app.py run --host 0.0.0.0 --port 5000 --debug`), which reloads on code changes. The command runs in a shell loop that restarts Flask two seconds after it exits, so the container, and the VS Code window attached to it, stays up. Flask's output is in `docker compose logs -f backend`.
+- The dev command lives in the override file rather than the Dockerfile, so the graded image keeps running gunicorn and Flask runs the live code from the bind mount instead of the copy baked into the image.
 - Recommended extensions in `customizations.vscode.extensions`: `ms-python.python`, `ms-python.vscode-pylance`, `ms-azuretools.vscode-docker`.
 - `postCreateCommand` installs `backend/requirements.txt`, so the editor's interpreter matches the container.
 - The base `docker-compose.yml` stays free of dev-only settings; nothing in `.devcontainer/` is needed for grading.
@@ -112,7 +115,8 @@ DCE-message-board/
 
 The build is done when every check below passes on a clean machine with only Docker installed.
 
-- [ ] `docker compose up --build` starts all three containers with no manual steps.
+- [ ] `docker compose up --build` starts all three containers with no manual steps (no `.env` file).
+- [ ] Opening the repo in the dev container (**Dev Containers: Reopen in Container**) starts all three services, and `http://localhost:8080` works without starting anything by hand.
 - [ ] `docker compose ps` shows `db` as healthy and all services running.
 - [ ] `http://localhost:8080` shows the seed message "Hello from PostgreSQL!".
 - [ ] Posting a message through the form makes it appear in the list without a full reload.
