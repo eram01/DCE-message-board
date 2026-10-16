@@ -6,6 +6,8 @@ Oct 16, 2026 · @Miroslav
 
 A minimal message board where visitors post a name and a message and see all posts, built as three containers started with one `docker compose up`. The assignment grades the containerization, so the app stays deliberately small; its only job is to prove that the frontend, backend and database are wired together correctly.
 
+**Development environment.** Development happens in VS Code with the Dev Containers extension. Opening the repo in the dev container starts the same Compose stack and attaches VS Code to the `backend` container, so Python tooling runs against the real Postgres. The dev container is a convenience layer only: `docker compose up --build` from a plain terminal must keep working without VS Code.
+
 **Goals**
 
 - Three services, each in its own container: frontend (Nginx), backend (Flask), database (PostgreSQL).
@@ -68,7 +70,10 @@ Nginx forwards `/api/…` unchanged, so Flask routes include the `/api` prefix.
 ## Project structure and Compose
 
 ```text
-message-board/
+DCE-message-board/
+├── .devcontainer/
+│   ├── devcontainer.json       # VS Code Dev Containers config
+│   └── docker-compose.dev.yml  # dev-only overrides for backend
 ├── docker-compose.yml
 ├── .env.example          # copied to .env; .env is git-ignored
 ├── README.md             # how to run and verify
@@ -94,6 +99,14 @@ message-board/
 - Named volume `db-data` mounted at `/var/lib/postgresql/data`.
 - `restart: unless-stopped` on all three services.
 - Backend Dockerfile copies `requirements.txt` and installs it before copying the code, so code changes reuse the cached dependency layer.
+
+**Dev container requirements**
+
+- `devcontainer.json` sets `dockerComposeFile` to `["../docker-compose.yml", "docker-compose.dev.yml"]`, `service: "backend"`, `runServices` to all three services, and `workspaceFolder: "/workspace"`.
+- `docker-compose.dev.yml` only overrides `backend`: bind-mounts the repo at `/workspace` and runs `sleep infinity`, so the developer starts Flask by hand (`flask --app backend/app.py run --host 0.0.0.0 --port 5000 --debug`) and gets auto-reload.
+- Recommended extensions in `customizations.vscode.extensions`: `ms-python.python`, `ms-python.vscode-pylance`, `ms-azuretools.vscode-docker`.
+- `postCreateCommand` installs `backend/requirements.txt`, so the editor's interpreter matches the container.
+- The base `docker-compose.yml` stays free of dev-only settings; nothing in `.devcontainer/` is needed for grading.
 
 ## Acceptance criteria and handoff
 

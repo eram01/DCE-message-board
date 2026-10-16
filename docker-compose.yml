@@ -1,0 +1,56 @@
+# Message board stack: frontend (Nginx) -> backend (Flask) -> db (PostgreSQL).
+# Start everything with:  docker compose up --build
+# Credentials are read from .env (copy .env.example to .env first).
+#
+# Build order (see design doc): db, then backend, then frontend.
+# The frontend service is added in the next step.
+#
+# Dev-only settings live in .devcontainer/docker-compose.dev.yml;
+# this file stays the one used for grading.
+
+services:
+  db:
+    # Official Postgres image; it creates the user/database from the
+    # POSTGRES_* variables on the first start of an empty volume.
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      # ":?" makes compose stop with this message if .env is missing,
+      # instead of starting Postgres with blank credentials (restart loop).
+      POSTGRES_USER: ${POSTGRES_USER:?missing - copy .env.example to .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing - copy .env.example to .env}
+      POSTGRES_DB: ${POSTGRES_DB:?missing - copy .env.example to .env}
+    volumes:
+      # Named volume: messages survive `docker compose down` (but not `down -v`).
+      - db-data:/var/lib/postgresql/data
+      # Scripts in this folder run only when the data volume is empty,
+      # so the table and seed row are created exactly once. Read-only mount.
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # "Healthy" once Postgres accepts connections; the backend waits for it.
+      # $$ escapes $ so the variable is expanded inside the container, not by compose.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # No "ports:" on purpose: 5432 is reachable only on the Compose network
+    # (as host "db"), never from the host machine.
+
+  backend:
+    # Built from backend/Dockerfile (Flask app served by gunicorn on port 5000).
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      # Connection string built from the same .env values; host "db" is the
+      # db service's name on the Compose network.
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        # Wait for the healthcheck above, not just for the container to start.
+        condition: service_healthy
+    # No "ports:" on purpose: 5000 is reached only by the frontend's Nginx
+    # proxy (http://backend:5000), never directly from the host.
+
+volumes:
+  # Postgres data lives here, outside the container's lifecycle.
+  db-data:

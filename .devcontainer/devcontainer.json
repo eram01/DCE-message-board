@@ -1,0 +1,33 @@
+// VS Code Dev Containers config: "Reopen in Container" starts the Compose
+// stack and attaches VS Code to the backend container.
+{
+  "name": "DCE message board",
+
+  // Base stack + dev-only overrides (bind mount, sleep infinity).
+  "dockerComposeFile": ["../docker-compose.yml", "docker-compose.dev.yml"],
+
+  // Container VS Code attaches to.
+  "service": "backend",
+
+  // Services started with the dev container. Add "frontend" once it exists.
+  "runServices": ["db", "backend"],
+
+  // Where the repo is mounted (see docker-compose.dev.yml).
+  "workspaceFolder": "/workspace",
+
+  // Stop the stack when VS Code closes.
+  "shutdownAction": "stopCompose",
+
+  // Make the editor's interpreter match the container's dependencies.
+  "postCreateCommand": "pip install -r backend/requirements.txt",
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "ms-azuretools.vscode-docker"
+      ]
+    }
+  }
+}

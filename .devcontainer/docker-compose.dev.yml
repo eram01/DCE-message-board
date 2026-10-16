@@ -1,0 +1,14 @@
+# Dev-only overrides, layered on top of ../docker-compose.yml by VS Code
+# (see devcontainer.json). Not used by a plain `docker compose up`.
+# Note: relative paths resolve from the FIRST compose file's folder,
+# i.e. the repo root - so "." below is the repo, not .devcontainer/.
+
+services:
+  backend:
+    volumes:
+      # Live-edit the repo from inside the container.
+      - .:/workspace:cached
+    # Keep the container alive without starting gunicorn; start Flask by hand
+    # for auto-reload:
+    #   flask --app backend/app.py run --host 0.0.0.0 --port 5000 --debug
+    command: sleep infinity
