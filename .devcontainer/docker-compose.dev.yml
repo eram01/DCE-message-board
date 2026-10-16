@@ -8,7 +8,15 @@ services:
     volumes:
       # Live-edit the repo from inside the container.
       - .:/workspace:cached
-    # Keep the container alive without starting gunicorn; start Flask by hand
-    # for auto-reload:
-    #   flask --app backend/app.py run --host 0.0.0.0 --port 5000 --debug
-    command: sleep infinity
+    # Run from the repo, not the image's /app, so backend/app.py resolves.
+    working_dir: /workspace
+    # Run the Flask dev server from the mounted repo instead of gunicorn, so
+    # code edits reload automatically (--debug). The page works right away at
+    # http://localhost:8080. The loop restarts Flask if it ever exits, so the
+    # container - and the VS Code window attached to it - stays up.
+    # Logs: `docker compose logs -f backend` (or the Docker extension).
+    command: >
+      sh -c "while true; do
+               flask --app backend/app.py run --host 0.0.0.0 --port 5000 --debug;
+               echo 'Flask exited, restarting in 2s...'; sleep 2;
+             done"

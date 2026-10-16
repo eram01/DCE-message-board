@@ -9,8 +9,8 @@
   // Container VS Code attaches to.
   "service": "backend",
 
-  // Services started with the dev container. The page is at
-  // http://localhost:8080 once Flask is running in the backend container.
+  // Services started with the dev container. Flask starts automatically
+  // (see docker-compose.dev.yml), so the page is at http://localhost:8080.
   "runServices": ["db", "backend", "frontend"],
 
   // Where the repo is mounted (see docker-compose.dev.yml).
