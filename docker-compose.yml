@@ -3,7 +3,6 @@
 # Credentials are read from .env (copy .env.example to .env first).
 #
 # Build order (see design doc): db, then backend, then frontend.
-# The frontend service is added in the next step.
 #
 # Dev-only settings live in .devcontainer/docker-compose.dev.yml;
 # this file stays the one used for grading.
@@ -50,6 +49,18 @@ services:
         condition: service_healthy
     # No "ports:" on purpose: 5000 is reached only by the frontend's Nginx
     # proxy (http://backend:5000), never directly from the host.
+
+  frontend:
+    # Built from frontend/Dockerfile (Nginx with the static page + proxy config).
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      # The only published port: http://localhost:8080 on the host -> Nginx on 80.
+      - "8080:80"
+    depends_on:
+      # Nginx resolves "backend" from its proxy_pass at startup,
+      # so the backend container must exist first.
+      - backend
 
 volumes:
   # Postgres data lives here, outside the container's lifecycle.

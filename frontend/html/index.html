@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Message Board</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    form { display: grid; gap: .5rem; margin-bottom: 1.5rem; }
+    input, textarea, button { font: inherit; padding: .5rem; }
+    button { justify-self: start; cursor: pointer; }
+    #error { color: #b00020; min-height: 1.2em; margin: 0; }
+    ul { list-style: none; padding: 0; }
+    li { border-top: 1px solid #ddd; padding: .75rem 0; }
+    .meta { color: #666; font-size: .875rem; }
+    .body { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Message Board</h1>
+
+  <form id="post-form">
+    <input id="author" name="author" placeholder="Your name" maxlength="50" required>
+    <textarea id="body" name="body" placeholder="Your message" maxlength="500" rows="3" required></textarea>
+    <button type="submit">Post</button>
+    <p id="error" role="alert"></p>
+  </form>
+
+  <ul id="messages"></ul>
+
+  <script src="app.js"></script>
+</body>
+</html>
