@@ -3,6 +3,14 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# curl, for checking the API from inside the container
+# (e.g. curl localhost:5000/api/health). The slim image doesn't include it.
+# This layer comes before the dependency install so it stays cached;
+# removing the apt lists afterwards keeps the image small.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install dependencies first, in their own layer: as long as requirements.txt
 # is unchanged, rebuilding after a code change reuses this cached layer.
 COPY requirements.txt .
