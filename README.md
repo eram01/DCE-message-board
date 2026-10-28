@@ -1,4 +1,5 @@
 # DCE Message Board
+author: Miroslav Martínek
 
 A minimal message board run as three Docker containers: post a name and a message, see all posts.
 
