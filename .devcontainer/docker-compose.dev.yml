@@ -2,21 +2,15 @@
 # (see devcontainer.json). Not used by a plain `docker compose up`.
 # Note: relative paths resolve from the FIRST compose file's folder,
 # i.e. the repo root - so "." below is the repo, not .devcontainer/.
+#
+# The backend still runs gunicorn from its Dockerfile, exactly as in the
+# normal setup, so the page at http://localhost:8080 works right away.
+# Gunicorn serves the code copied into the image at build time: after
+# changing backend code, rebuild (Dev Containers: Rebuild Container).
 
 services:
   backend:
     volumes:
-      # Live-edit the repo from inside the container.
+      # Mount the repo so VS Code can open and edit it inside the container
+      # (devcontainer.json: workspaceFolder "/workspace").
       - .:/workspace:cached
-    # Run from the repo, not the image's /app, so backend/app.py resolves.
-    working_dir: /workspace
-    # Run the Flask dev server from the mounted repo instead of gunicorn, so
-    # code edits reload automatically (--debug). The page works right away at
-    # http://localhost:8080. The loop restarts Flask if it ever exits, so the
-    # container - and the VS Code window attached to it - stays up.
-    # Logs: `docker compose logs -f backend` (or the Docker extension).
-    command: >
-      sh -c "while true; do
-               flask --app backend/app.py run --host 0.0.0.0 --port 5000 --debug;
-               echo 'Flask exited, restarting in 2s...'; sleep 2;
-             done"

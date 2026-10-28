@@ -7,7 +7,7 @@ browser ──► frontend (Nginx, :8080) ──/api/──► backend (Flask) �
 ```
 
 Only the frontend is published to the host (port 8080). The backend and database are reachable only
-inside the Compose network. Details are in [the design doc](Message-Board-Docker-Design-Doc.md).
+inside the Compose network.
 
 ## Run
 
@@ -23,8 +23,8 @@ docker compose up --build
 **Option B: VS Code dev container**
 
 Open the folder in VS Code (with the Dev Containers extension) and run
-**Dev Containers: Reopen in Container**. The whole stack starts, and Flask runs automatically with
-auto-reload. Flask's output: `docker compose logs -f backend`.
+**Dev Containers: Reopen in Container**. The whole stack starts exactly as in option A, and VS Code
+attaches to the backend container. After changing code, run **Dev Containers: Rebuild Container**.
 
 Then open <http://localhost:8080>.
 
@@ -39,8 +39,6 @@ On Windows PowerShell, use `curl.exe` instead of `curl`.
 | Posting | submit the form | message appears without a page reload |
 | Health | `curl localhost:8080/api/health` | `{"db":"ok","status":"ok"}` |
 | Persistence | `docker compose down`, then `up` again | posted messages are still there |
-| Reset | `docker compose down -v`, then `up` again | only the seed message remains |
-| Internal ports | `curl -m 3 localhost:5000` and `curl -m 3 localhost:5432` | both fail to connect |
 
 ## Layout
 

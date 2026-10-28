@@ -6,7 +6,7 @@ Oct 16, 2026 · @Miroslav
 
 A minimal message board where visitors post a name and a message and see all posts, built as three containers started with one `docker compose up`. The assignment grades the containerization, so the app stays deliberately small; its only job is to prove that the frontend, backend and database are wired together correctly.
 
-**Development environment.** Development happens in VS Code with the Dev Containers extension. Opening the repo in the dev container starts the same Compose stack and attaches VS Code to the `backend` container, so Python tooling runs against the real Postgres. In the dev container the backend runs the Flask development server automatically, with auto-reload, so the page at `http://localhost:8080` works as soon as the container is up. The dev container is a convenience layer only: `docker compose up --build` from a plain terminal must keep working without VS Code.
+**Development environment.** Development happens in VS Code with the Dev Containers extension. Opening the repo in the dev container starts the same Compose stack and attaches VS Code to the `backend` container, so Python tooling runs against the real Postgres. The backend runs gunicorn exactly as in the normal setup, so the page at `http://localhost:8080` works as soon as the container is up; code changes take effect after a container rebuild. The dev container is a convenience layer only: `docker compose up --build` from a plain terminal must keep working without VS Code.
 
 **Goals**
 
@@ -105,8 +105,7 @@ DCE-message-board/
 **Dev container requirements**
 
 - `devcontainer.json` sets `dockerComposeFile` to `["../docker-compose.yml", "docker-compose.dev.yml"]`, `service: "backend"`, `runServices` to all three services, `workspaceFolder: "/workspace"`, and `shutdownAction: "stopCompose"`.
-- `docker-compose.dev.yml` only overrides `backend`: it bind-mounts the repo at `/workspace`, sets `working_dir: /workspace`, and replaces gunicorn with the Flask development server (`flask --app backend/app.py run --host 0.0.0.0 --port 5000 --debug`), which reloads on code changes. The command runs in a shell loop that restarts Flask two seconds after it exits, so the container, and the VS Code window attached to it, stays up. Flask's output is in `docker compose logs -f backend`.
-- The dev command lives in the override file rather than the Dockerfile, so the graded image keeps running gunicorn and Flask runs the live code from the bind mount instead of the copy baked into the image.
+- `docker-compose.dev.yml` only overrides `backend`, and only to bind-mount the repo at `/workspace` so VS Code can open it. It does not change the command: the backend runs gunicorn from its Dockerfile, the same as in the graded setup.
 - Recommended extensions in `customizations.vscode.extensions`: `ms-python.python`, `ms-python.vscode-pylance`, `ms-azuretools.vscode-docker`.
 - `postCreateCommand` installs `backend/requirements.txt`, so the editor's interpreter matches the container.
 - The base `docker-compose.yml` stays free of dev-only settings; nothing in `.devcontainer/` is needed for grading.

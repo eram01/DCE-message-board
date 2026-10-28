@@ -3,14 +3,14 @@
 {
   "name": "DCE message board",
 
-  // Base stack + dev-only overrides (bind mount, sleep infinity).
+  // Base stack + dev-only override (mounts the repo at /workspace).
   "dockerComposeFile": ["../docker-compose.yml", "docker-compose.dev.yml"],
 
   // Container VS Code attaches to.
   "service": "backend",
 
-  // Services started with the dev container. Flask starts automatically
-  // (see docker-compose.dev.yml), so the page is at http://localhost:8080.
+  // Services started with the dev container. The backend runs gunicorn as
+  // in the normal setup, so the page is at http://localhost:8080.
   "runServices": ["db", "backend", "frontend"],
 
   // Where the repo is mounted (see docker-compose.dev.yml).
