@@ -1,0 +1,92 @@
+# Backend: Flask REST API served by gunicorn (image built from backend/Dockerfile).
+
+# Stable in-cluster address "backend:5000" - the same host name the frontend's
+# nginx.conf proxies to (proxy_pass http://backend:5000), so it is unchanged.
+# ClusterIP = reachable only inside the cluster, never from the host.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  labels:
+    app: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    app: backend
+spec:
+  replicas: 2          # stateless, so it can scale; the Service load-balances
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          # Built inside minikube with:
+          #   minikube image build -t messageboard-backend:1.0 ./backend
+          # "Never" = use only that local image, never try to pull from Docker
+          # Hub (a missing image shows up as ErrImageNeverPull).
+          image: messageboard-backend:1.0
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 5000
+          env:
+            # The three values first, then DATABASE_URL built from them:
+            # Kubernetes expands $(VAR) from variables defined earlier in this
+            # list - the same connection string compose builds. Host "db" is
+            # the db Service.
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: db-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: db-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@db:5432/$(POSTGRES_DB)
+          # Replaces compose's depends_on/service_healthy: /api/health runs
+          # SELECT 1 and returns 503 while the db is unreachable, so a pod only
+          # receives traffic once it can actually reach the database.
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 5
+          # Liveness only checks that gunicorn accepts connections - on purpose
+          # NOT the db, so a database outage doesn't restart healthy backends.
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi

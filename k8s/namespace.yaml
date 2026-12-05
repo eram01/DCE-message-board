@@ -1,0 +1,7 @@
+# All message board resources live in their own namespace, so they are easy to
+# list (kubectl -n messageboard get all) and to remove in one go
+# (kubectl delete namespace messageboard - this also deletes the stored messages).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: messageboard

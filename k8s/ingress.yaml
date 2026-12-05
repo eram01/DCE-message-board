@@ -1,0 +1,26 @@
+# The single entry point from the host, like "8080:80" in compose.
+# Needs the minikube ingress addon (once):   minikube addons enable ingress
+# On Windows with the Docker driver the minikube IP isn't reachable from the
+# host, so keep this running in a separate terminal:   minikube tunnel
+# and open http://127.0.0.1/
+#
+# Everything (the page and /api/) goes to the frontend's Nginx, which proxies
+# /api/ to the backend exactly as in stage 1 - so no API route here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: messageboard
+spec:
+  ingressClassName: nginx    # the controller installed by the minikube addon
+  rules:
+    # No "host:" - the rule matches any host name, so http://127.0.0.1/ works
+    # without editing the Windows hosts file.
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  name: http

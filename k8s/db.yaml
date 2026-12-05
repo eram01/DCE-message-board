@@ -1,0 +1,118 @@
+# Database: PostgreSQL 16 with its data on a persistent volume.
+
+# Stable in-cluster address "db:5432" - the same host name as in compose, so the
+# backend's DATABASE_URL is unchanged. ClusterIP = reachable only inside the
+# cluster, never from the host (like the missing "ports:" in compose).
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  labels:
+    app: db
+spec:
+  type: ClusterIP
+  selector:
+    app: db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+# A StatefulSet rather than a Deployment: the pod gets a stable name (db-0) and
+# its own PersistentVolumeClaim that survives pod restarts, rollouts and even
+# deleting the StatefulSet. A rollout also never starts a second Postgres on the
+# same volume while the old one is still running.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  labels:
+    app: db
+spec:
+  serviceName: db
+  replicas: 1          # one Postgres instance, no replication
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            # The official image creates this user and database on the first
+            # start of an empty volume (same as in compose).
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: db-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: db-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: POSTGRES_PASSWORD
+            # Keep the data in a subfolder of the volume, so Postgres never
+            # complains about files the storage driver puts at the volume root.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            # Persistent data (from volumeClaimTemplates below).
+            - name: db-data
+              mountPath: /var/lib/postgresql/data
+            # init.sql runs only when the data folder is empty, so the table
+            # and the seed row are created exactly once.
+            - name: db-init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+          # Replaces the compose healthcheck. "Ready" = accepts connections.
+          # sh -c so the variables are expanded inside the container.
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+          # Restart Postgres only if it stops answering for a while; the first
+          # start (initdb + init.sql) gets 30 s before this kicks in.
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: db-init
+          configMap:
+            name: db-init    # generated from db/init.sql by kustomization.yaml
+  # One PersistentVolumeClaim per pod, named db-data-db-0. It is the counterpart
+  # of the compose named volume db-data: it is NOT deleted with the pod or the
+  # StatefulSet, only explicitly (or with the namespace / minikube delete).
+  volumeClaimTemplates:
+    - metadata:
+        name: db-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        # No storageClassName: minikube's default "standard" class provisions
+        # the volume on the minikube node's disk.
+        resources:
+          requests:
+            storage: 1Gi

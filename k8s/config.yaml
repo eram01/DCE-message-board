@@ -1,0 +1,31 @@
+# Database settings, shared by the db StatefulSet and the backend Deployment.
+# Same values as the defaults in docker-compose.yml.
+
+# Non-secret settings.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: db-config
+data:
+  POSTGRES_USER: board
+  POSTGRES_DB: messageboard
+---
+# The password. It is committed with the stage 1 demo default so that
+# `kubectl apply -k .` works with no manual steps - fine for this local-only
+# demo (the db is never reachable from outside the cluster), NOT for real use.
+#
+# To use your own password instead (keep it URL-safe: letters, digits, - and _,
+# because it is embedded in the backend's DATABASE_URL):
+#   kubectl -n messageboard create secret generic db-credentials \
+#     --from-literal=POSTGRES_PASSWORD=<new> --dry-run=client -o yaml | kubectl apply -f -
+# Postgres only applies credentials to an empty volume, so afterwards delete the
+# data volume (kubectl -n messageboard delete statefulset db; kubectl -n messageboard
+# delete pvc db-data-db-0) and apply again - the Kubernetes version of `docker compose down -v`.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-credentials
+type: Opaque
+# stringData takes plain text; Kubernetes stores it base64-encoded under "data".
+stringData:
+  POSTGRES_PASSWORD: board-password

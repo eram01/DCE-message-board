@@ -1,0 +1,67 @@
+# Frontend: Nginx serving the static page and proxying /api/ to the backend
+# (image built from frontend/Dockerfile, nginx.conf unchanged).
+
+# Stable in-cluster address "frontend:80". ClusterIP: the host reaches it only
+# through the Ingress (ingress.yaml), or with kubectl port-forward.
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+spec:
+  replicas: 2          # stateless, so it can scale; the Service load-balances
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          # Built inside minikube with:
+          #   minikube image build -t messageboard-frontend:1.0 ./frontend
+          # "Never" = use only that local image, never pull from Docker Hub.
+          image: messageboard-frontend:1.0
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 80
+          # Nginx resolves "backend" once at startup. That works because the
+          # backend Service has a stable ClusterIP as soon as it is applied,
+          # whatever pods are behind it. If it doesn't exist yet, nginx exits
+          # and Kubernetes simply restarts it until it does.
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi

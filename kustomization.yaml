@@ -1,0 +1,39 @@
+# Kubernetes (minikube) deployment of the message board - stage 2.
+# Deploy everything with:  kubectl apply -k .
+# (run from the repo root; kustomize is built into kubectl)
+#
+# This file lives in the repo root, not in k8s/, because kustomize only reads
+# files inside its own folder and it needs db/init.sql - so the same SQL file
+# serves both docker compose and Kubernetes.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Put every resource below into this namespace (the manifests don't set one).
+namespace: messageboard
+
+# Common label on every resource, so the whole app can be listed with
+#   kubectl get all -A -l app.kubernetes.io/part-of=messageboard
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: messageboard
+
+resources:
+  - k8s/namespace.yaml
+  - k8s/config.yaml
+  - k8s/db.yaml
+  - k8s/backend.yaml
+  - k8s/frontend.yaml
+  - k8s/ingress.yaml
+
+configMapGenerator:
+  # ConfigMap "db-init" with init.sql as a file; the db StatefulSet mounts it
+  # into /docker-entrypoint-initdb.d/, like the compose bind mount does.
+  - name: db-init
+    files:
+      - db/init.sql
+
+generatorOptions:
+  # Keep the plain name "db-init" (no hash suffix), so it is easy to find with
+  # kubectl. init.sql only runs on an empty volume anyway, so rolling the db
+  # pod on every SQL change would not help.
+  disableNameSuffixHash: true
