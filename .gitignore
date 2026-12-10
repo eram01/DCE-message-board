@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 DCE-message-board.zip
 .idea
+Message-Board-Docker-Design-Doc.md
